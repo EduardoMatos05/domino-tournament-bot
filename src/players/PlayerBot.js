@@ -27,6 +27,13 @@ import { moveDelayMs, sleep } from "../game/timing.js";
 import { LoginError, goToPortal, login } from "./auth.js";
 import { DisconnectSchedule, TournamentWatch, gameLabel, pointLabel } from "./disconnects.js";
 
+// Demostraciones lentas (opcional): BOT_PENSAR_SEG="10-15" hace que cada jugada tarde entre 10 y 15 s,
+// y BOT_ESPERAR_RECONEXION=1 hace que el bot espere a que vuelva la conexión antes de tirar.
+const DEMO_THINK = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(process.env.BOT_PENSAR_SEG ?? "");
+const demoThinkMs = () =>
+	DEMO_THINK ? Math.round((Number(DEMO_THINK[1]) + Math.random() * (Number(DEMO_THINK[2]) - Number(DEMO_THINK[1]))) * 1000) : null;
+const WAIT_FOR_RECONNECT = process.env.BOT_ESPERAR_RECONEXION === "1";
+
 export const STATUS = {
 	IDLE: "Idle",
 	STARTING: "Starting",
@@ -175,6 +182,36 @@ export class PlayerBot {
 		});
 		this.loadedAt = Date.now();
 		this.lastKeepAlive = Date.now();
+		if (WAIT_FOR_RECONNECT) this.watchReconnect(page);
+	}
+
+	/**
+	 * Opcional (BOT_ESPERAR_RECONEXION=1): anota cuándo la mesa muestra «Reconectando…» y cuándo
+	 * vuelve la conexión; mientras tanto el bot no tira (como haría una persona).
+	 */
+	watchReconnect(page) {
+		this.reconnecting = false;
+		let busy = false;
+		const timer = setInterval(async () => {
+			if (busy) return;
+			busy = true;
+			try {
+				const shown = (await page.locator("output", { hasText: "Reconectando" }).count()) > 0;
+				if (shown !== this.reconnecting) {
+					this.reconnecting = shown;
+					if (shown) this.log.warn("Connection lost: the table shows «Reconectando»");
+					else this.log.info("Connection restored");
+				}
+			} catch {
+				// página cerrada o navegando
+			} finally {
+				busy = false;
+			}
+		}, 200);
+		page.once("close", () => {
+			clearInterval(timer);
+			this.reconnecting = false;
+		});
 	}
 
 	async closeSession() {
@@ -327,11 +364,16 @@ export class PlayerBot {
 		if (!this.cooldown("move", 700)) return;
 
 		const turnStartedAt = Date.now();
-		const delay = moveDelayMs(this.speed.value);
+		const delay = demoThinkMs() ?? moveDelayMs(this.speed.value);
 		this.log.info("My turn");
 		this.log.info(`Thinking for ${(delay / 1000).toFixed(1)}s`);
 		await sleep(Math.max(0, delay - PREPARE_MS), this.abort.signal);
 		if (this.abort.signal.aborted) return;
+		if (WAIT_FOR_RECONNECT && this.reconnecting) {
+			this.log.info("Waiting for the connection to come back before playing");
+			while (this.reconnecting && !this.abort.signal.aborted) await sleep(150, this.abort.signal);
+			if (this.abort.signal.aborted) return;
+		}
 
 		// El servidor pudo jugar solo (una única opción) o pasar el turno mientras esperábamos.
 		const snap = await takeSnapshot(page);

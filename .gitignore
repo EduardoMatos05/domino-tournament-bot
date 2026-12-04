@@ -1,5 +1,6 @@
 # dependencias
 node_modules/
+.browsers/
 
 # credenciales y configuración local (contraseñas, cuentas, sesiones)
 config/*.local.json
