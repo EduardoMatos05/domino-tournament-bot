@@ -31,7 +31,8 @@ La máquina la pone GitHub; se usa desde cualquier navegador con una cuenta cola
 
 1. Abre [Jugar torneo](https://github.com/EduardoMatos05/domino-tournament-bot/actions/workflows/jugar-torneo.yml) y
    pulsa **Run workflow**.
-2. Llena la URL del torneo, los jugadores (cuentas `torneo1` … `torneoN`, ya inscritas) y la velocidad.
+2. Llena la URL del torneo, los jugadores, desde qué cuenta (vacío o `1` = `torneo1` … `torneoN`) y la velocidad.
+   Las cuentas ya deben estar inscritas.
 3. Pulsa el botón verde **Run workflow**. En unos segundos aparece la corrida: ábrela y entra a **Jugar** para ver el
    avance. Ya puedes cerrar la página o apagar tu computadora; el bot sigue.
 4. Para detenerlo: **Cancel workflow**. Al final quedan el resultado de cada jugador y el log para descargar.
@@ -41,7 +42,17 @@ La máquina la pone GitHub; se usa desde cualquier navegador con una cuenta cola
 | Tiempo por corrida | 6 horas, contando la espera antes del torneo: iníciala unos 10 minutos antes |
 | Partidas por torneo | Hasta 40 a velocidad máxima (de 6 a 8 min por partida, 3 de ellos del descanso del servidor) |
 | Jugadores | Hasta 40 (probado con 40) |
-| Torneos a la vez | Uno; otra corrida espera a que termine la primera. No dejes más de una en espera: la anterior se cancela |
+| Torneos a la vez | Varios, cada uno con sus propias cuentas (ver abajo). Hasta `torneo99` |
+
+**Varios torneos a la vez:** lanza una corrida por torneo, cada una con cuentas distintas usando **desde**. Ejemplo
+con 32 jugadores cada uno: desde `1` (`torneo1` … `torneo32`), desde `33` (`torneo33` … `torneo64`) y desde `65`
+(`torneo65` … `torneo96`). Cada corrida tiene su propia máquina.
+
+- Si lanzas otra corrida con **exactamente las mismas** cuentas, espera a que termine la primera. No dejes más de una
+  en espera: la anterior se cancela.
+- Si sus cuentas **se enciman en parte** con una que ya está jugando (por ejemplo 1–32 y 20–50), la nueva se detiene
+  en el paso *Revisar cuentas* y dice con cuál choca; la que ya estaba sigue jugando.
+- En las desconexiones, "el bot 3" es el tercero del rango: con desde `33`, es `torneo35`.
 
 **Desconexiones** (opcional): `3 1.2 1.3` = el bot 3 sale en el certamen 1, partida 2, y vuelve en la partida 3. Con
 `confirmar` al final, confirma asistencia antes de salir. Varias se separan con `;`.

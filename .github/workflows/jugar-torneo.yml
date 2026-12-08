@@ -1,5 +1,5 @@
 name: Jugar torneo
-run-name: "Jugar torneo con ${{ inputs.jugadores }} jugadores"
+run-name: "Jugar torneo con ${{ inputs.jugadores }} jugadores desde torneo${{ inputs.desde || '1' }}"
 
 on:
   workflow_dispatch:
@@ -8,9 +8,13 @@ on:
         description: URL del torneo
         required: true
       jugadores:
-        description: "Número de jugadores (cuentas torneo1, torneo2, ... ya inscritas)"
+        description: "Número de jugadores (cuentas ya inscritas)"
         required: true
         default: "40"
+      desde:
+        description: "Primera cuenta. 1 = torneo1, torneo2, ...; 33 con 32 jugadores = torneo33 a torneo64"
+        required: false
+        default: "1"
       velocidad:
         description: "Segundos que tarda cada jugador en tirar"
         required: true
@@ -28,10 +32,12 @@ on:
 
 permissions:
   contents: read
+  actions: read # para ver qué cuentas usan las otras corridas
 
-# Las cuentas no pueden estar en dos corridas a la vez: la segunda espera a que termine la primera.
+# Varias corridas juegan a la vez si usan cuentas distintas. Una con exactamente las mismas cuentas espera a que
+# termine la primera; una que solo comparte algunas se detiene en el paso "Revisar cuentas".
 concurrency:
-  group: cuentas-torneo
+  group: cuentas-torneo-${{ inputs.desde || '1' }}-${{ inputs.jugadores }}
 
 jobs:
   jugar:
@@ -43,6 +49,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Revisar cuentas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_JUGADORES: ${{ inputs.jugadores }}
+          BOT_DESDE: ${{ inputs.desde }}
+        run: |
+          gh run list -R "$GITHUB_REPOSITORY" --workflow jugar-torneo.yml --status in_progress --limit 100 \
+            --json databaseId,displayTitle > "$RUNNER_TEMP/corridas.json"
+          node src/ci/cuentasLibres.js "$RUNNER_TEMP/corridas.json" "$GITHUB_RUN_ID"
       - name: Preparar el bot
         run: |
           npm ci --no-audit --no-fund
@@ -51,6 +66,7 @@ jobs:
         env:
           BOT_URL: ${{ inputs.url }}
           BOT_JUGADORES: ${{ inputs.jugadores }}
+          BOT_DESDE: ${{ inputs.desde }}
           BOT_VELOCIDAD: ${{ inputs.velocidad }}
           BOT_DESCONEXIONES: ${{ inputs.desconexiones }}
         run: exec node src/cli.js

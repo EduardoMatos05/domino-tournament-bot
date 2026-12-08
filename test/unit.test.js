@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseDisconnectText } from "../src/cli.js";
+import {
+	accountRange,
+	conflictingRuns,
+	parseFirstAccount,
+	rangeFromRunTitle,
+} from "../src/config/accountRange.js";
 import { SPEED_JITTER } from "../src/config/defaults.js";
 import { testAccounts, validateRunConfig } from "../src/config/settings.js";
 import { parseTournamentUrl } from "../src/config/tournamentUrl.js";
@@ -292,4 +298,52 @@ test("TournamentWatch.missedGame: otro bot ya está en una partida que este no v
 	assert.equal(watch.missedGame({ ...game }, 8_000, Date.now() + 9_000), false, "ya la jugó");
 	watch.sawGame({ name: "Concurso 1", game: 2 });
 	assert.equal(watch.missedGame({ ...game }, 8_000, Date.now() + 9_000), true);
+});
+
+test("testAccounts empieza en la cuenta indicada (varios torneos a la vez con cuentas distintas)", () => {
+	assert.deepEqual(testAccounts(2), [
+		{ username: "torneo1", password: "torneo1" },
+		{ username: "torneo2", password: "torneo2" },
+	]);
+	const desde33 = testAccounts(32, 33);
+	assert.equal(desde33.length, 32);
+	assert.deepEqual(desde33[0], { username: "torneo33", password: "torneo33" });
+	assert.deepEqual(desde33.at(-1), { username: "torneo64", password: "torneo64" });
+});
+
+test("parseFirstAccount y accountRange: vacío = torneo1, sin pasar de torneo99", () => {
+	assert.equal(parseFirstAccount(undefined), 1);
+	assert.equal(parseFirstAccount(""), 1);
+	assert.equal(parseFirstAccount(" 33 "), 33);
+	assert.throws(() => parseFirstAccount("0"), /entero de 1 o más/);
+	assert.throws(() => parseFirstAccount("dos"), /entero de 1 o más/);
+	assert.deepEqual(accountRange(33, 32), { first: 33, last: 64 });
+	assert.deepEqual(accountRange(60, 40), { first: 60, last: 99 });
+	assert.throws(() => accountRange(61, 40), /torneo100.*torneo99/);
+});
+
+test("conflictingRuns: solo detiene la corrida nueva cuando sus cuentas se enciman con una anterior", () => {
+	assert.deepEqual(rangeFromRunTitle("Jugar torneo con 32 jugadores desde torneo33"), { first: 33, last: 64 });
+	// Corridas de antes de esta opción: empiezan en torneo1.
+	assert.deepEqual(rangeFromRunTitle("Jugar torneo con 32 jugadores"), { first: 1, last: 32 });
+	assert.equal(rangeFromRunTitle("Otra cosa"), null);
+
+	const runs = [
+		{ databaseId: 10, displayTitle: "Jugar torneo con 32 jugadores" },
+		{ databaseId: 11, displayTitle: "Jugar torneo con 20 jugadores desde torneo40" },
+		{ databaseId: 30, displayTitle: "Jugar torneo con 5 jugadores desde torneo1" },
+	];
+	assert.deepEqual(conflictingRuns({ first: 70, last: 99 }, runs, 20), []);
+	assert.deepEqual(
+		conflictingRuns({ first: 33, last: 64 }, runs, 20).map((r) => r.databaseId),
+		[11],
+	);
+	assert.deepEqual(
+		conflictingRuns({ first: 20, last: 50 }, runs, 20).map((r) => r.databaseId),
+		[10, 11],
+	);
+	// La corrida 30 es más nueva que la 20: la que se detiene es la 30, no esta.
+	assert.deepEqual(conflictingRuns({ first: 1, last: 3 }, runs.slice(2), 20), []);
+	// Una corrida no choca consigo misma.
+	assert.deepEqual(conflictingRuns({ first: 1, last: 32 }, runs.slice(0, 1), 10), []);
 });

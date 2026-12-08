@@ -25,9 +25,12 @@ export function emptySettings() {
 	};
 }
 
-/** Cuentas de prueba de la base de datos: el jugador N usa "torneoN" como usuario y como contraseña. */
-export const testAccounts = (count) =>
-	Array.from({ length: count }, (_, i) => ({ username: `torneo${i + 1}`, password: `torneo${i + 1}` }));
+/**
+ * Cuentas de prueba de la base de datos: "torneoN" es usuario y contraseña.
+ * Empiezan en torneo<first>: con first = 33 y count = 32 son torneo33 … torneo64.
+ */
+export const testAccounts = (count, first = 1) =>
+	Array.from({ length: count }, (_, i) => ({ username: `torneo${first + i}`, password: `torneo${first + i}` }));
 
 export function loadSettings(file = SETTINGS_FILE) {
 	const base = emptySettings();
